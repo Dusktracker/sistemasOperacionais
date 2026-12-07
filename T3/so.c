@@ -123,3 +123,276 @@ void so_halt(void);
 void le_setor(int face, int trila, int setor, int destino);
 int fim_kernel(void);
 
+//reutilizada do t2
+void so_imprime(char *s)
+{
+    while (*s != 0) {
+        escreve_caractere(*s);
+        s = s + 1;
+    }
+}
+
+//reutilizada do t2
+void so_imprime_int(int v)
+{
+    if (v < 0) {
+        escreve_caractere('-');
+        v = 0 - v;
+    }
+    if (v >= 10) {
+        so_imprime_int(v / 10);
+    }
+    escreve_caractere('0' + v % 10);
+}
+
+//reutilizada do t2
+void so_imprime_hex(int v)
+{
+    char *d;
+    int i;
+    d = "0123456789ABCDEF";
+    for (i = 12; i >= 0; i = i - 4) {
+        escreve_caractere(d[(v >> i) & 15]);
+    }
+}
+
+//reutilizada do t2
+void linha(char *rotulo, int v)
+{
+    so_imprime(rotulo);
+    so_imprime_int(v);
+    escreve_caractere('\n');
+}
+
+// métricas
+
+//reutilizada do t2
+void muda_estado(int i, int novo){
+    int e;
+    int agora;
+    int ant;
+    e = tabela[i].pid - 1;
+    agora = le_tiques();
+    ant = tabela[i].estado;
+    if(ant == PRONTO){
+        est[e].t_pronto = est[e].t_pronto + agora - est[e].desde;
+    }
+    if(ant == EXECUTANDO){
+        est[e].t_exec = est[e].t_exec + agora - est[e].desde;
+    }
+    if(ant == BLOQUEADO){
+        est[e].t_bloq = est[e].t_bloq+ agora - est[e].desde;
+    }
+
+    if(novo == EXECUTANDO && est[e].resp_pend == 1){
+        est[e].resp_soma = est[e].resp_soma + agora - est[e].desde;
+        est[e].resp_n = est[e].resp_n + 1;
+        est[e].resp_pend = 0;
+    }
+    est[e].desde = agora;
+    tabela[i].estado = novo;
+    if (novo == PRONTO) {
+        est[e].n_pronto = est[e].n_pronto + 1;
+    }
+    if (novo == BLOQUEADO) {
+        est[e].n_bloq = est[e].n_bloq + 1;
+    }
+    if (novo == EXECUTANDO) {
+        est[e].n_exec = est[e].n_exec + 1;
+    }
+    if (novo == LIVRE) {
+        est[e].fim = agora;
+    }
+}
+
+//reutilizada do t2
+void atualiza_prio(int i){
+    int e;
+    int usado;
+    e = tabela[i].pid - 1;
+    usado = QUANTUM - quantum_restante;
+    est[e].prio = (est[e].prio + usado * 1000 / QUANTUM) / 2;
+}
+
+//reutilizada do t2
+void imprime_media(int soma, int n){
+    int v;
+    if (n == 0){
+        so_imprime_int(0);
+        return;
+    }
+    v = soma * 10 / n;
+    so_imprime_int(v / 10);
+    escreve_caractere('.');
+    so_imprime_int(v % 10);
+}
+
+// reutilizada do t2
+void so_fim(void)
+{
+    so_relatorio();
+    so_halt();
+}
+
+//processos
+
+//reutilizada do t2
+void ocioso(void){
+    for(;;){
+
+    }
+}
+
+
+//reutilizada do t2
+void fila_entra(int i){
+    fila[nf] = i;
+    nf = nf + 1;
+}
+
+//reutilizada do t2
+void fila_remove(int i){
+    for(int k = 0; k < nf; k++){
+        if(fila[k] == i){
+            for(int j = k; nf - 1; j++){
+                fila[j] = fila[j + 1];
+            }
+            nf = nf - 1;
+            return;
+        }
+    }
+}
+
+int busca_pid(int pid){
+    for(int i = 0; i < MAX_PROC; i++){
+        if(tabela[i].estado != LIVRE && tabela[i].pid == pid){
+            return i;
+        }
+    }
+    return -1;
+}
+
+int ha_vivos(void){
+    for(int i = 0; i < MAX_PROC; i++){
+        if(tabela[i].estado != LIVRE) return 1;
+    }
+    return 0;
+}
+
+void salva_quadro(int *quadro){
+    if(atual < 0) return;
+    int base = atual * 16;
+
+    for(int k = 0; k < 16; k++){
+        quadros[base + k] = quadro[k];
+    }
+}
+
+void restaura_quadro(int *quadro){
+    if (atual < 0) return;
+    int base = atual * 16;
+
+    for(int k = 0; k < 16; k++){
+        quadro[k] = quadros[base + k];
+    }
+}
+
+int prio_de(int i){
+    return est[tabela[i].pid - 1].prio;
+}
+
+void so_escalona(void){
+    int melhor;
+    int i;
+    int agora;
+    if(atual >= 0 && tabela[atual].estado == EXECUTANDO){
+        return;
+    }
+    atual = -1;
+    if(nf == 0) return;
+    melhor = 0;
+    if(ESCALONADOR == 2){
+        for(int k = 1; k < nf; k++){
+            if(prio_de(fila[k]) < prio_de(fila[melhor])){
+                melhor = k;
+            }
+        }
+    }
+    i = fila[melhor];
+    for(int k = melhor; k < nf - 1; k++){
+        fila[k] = fila[k + 1];
+    }
+    nf = nf - 1;
+    if(ocioso_ativo == 1){
+        agora = le_tiques();
+        ocioso_total = ocioso_total + agora - ocioso_desde;
+        ocioso_ativo = 0;
+    }
+    atual = i;
+    quantum_restante = QUANTUM;
+    muda_estado(i, EXECUTANDO);
+}
+
+void desbloqueia(int k, int ret){
+    quadros[k * 16] = ret;
+    muda_estado(k, PRONTO);
+    est[tabela[k].pid - 1].resp_pend = 1;
+    fila_entra(k);
+}
+
+void acorda_esperando(int pid){
+    for(int k = 0; k < MAX_PROC; k++){
+        if(tabela[k].estado == BLOQUEADO && tabela[k].motivo == ESPERA_PROC
+            && tabela[k].arg == pid){
+                desbloqueia(k, 0);
+            }
+    }
+}
+
+void so_pendencias(void){
+    int c;
+    for(int k = 0; k < MAX_PROC; k++){
+        if(tabela[k].estado == BLOQUEADO){
+            if(tabela[k].motivo == ESPERA_LE){
+                c = le_console();
+                if(c >= 0) desbloqueia(k, c);
+            } else if (tabela[k].motivo == ESPERA_ESCREVE){
+                if(saida_pronta()){
+                    escreve_caractere(tabela[k].arg);
+                    desbloqueia(k, 0);
+                }
+            }
+        }
+    }
+}
+
+int so_troca(int *quadro, int morto){
+    if(morto == 0){
+        salva_quadro(quadro);
+    }
+    so_pendencias();
+    so_escalona();
+    if(atual < 0){
+        if(ha_vivos()){
+           if (ocioso_ativo == 0) {
+                ocioso_ativo = 1;
+                ocioso_desde = le_tiques();
+            }
+            instala_ocioso(quadro);
+            return 0; 
+        }
+        so_fm();
+    }
+    restaura_quadro(quadro);
+    return quadro[0];
+}
+
+
+int bloqueia(int *quadro, int motivo, int arg)
+{
+    atualiza_prio(atual);
+    muda_estado(atual, BLOQUEADO);
+    tabela[atual].motivo = motivo;
+    tabela[atual].arg = arg;
+    return so_troca(quadro, 0);
+}
