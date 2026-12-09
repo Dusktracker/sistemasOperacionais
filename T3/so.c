@@ -176,6 +176,58 @@ void linha(char *rotulo, int v)
     escreve_caractere('\n');
 }
 
+// memoria fisica(quadros)
+
+/*
+essa funcao faz parte do t3
+procura um quadro fisico disponivel no intervalo [pool_ini, pool_fim]
+retorna o indice q do primeiro quadro livre encontrado(qf_estado[q])
+*/
+int aloca_livre(void){
+    for(int q = pool_ini; q < pool_fim; q++){
+        if(qf_estado[q] == 1){
+            return q;
+        }
+    }
+    return -1;
+}
+
+int escolhe_vitima(void){
+
+}
+
+int aloca_quadro(int dono, int estado, int pag){
+
+}
+
+void zera_quadro(int q){
+
+}
+
+void libera_espaco(int i){
+
+}
+
+void le_pagina(int prog, int p, int q){
+
+}
+
+void envelhece(void){
+
+}
+
+int cria_espaco(int i, int prog){
+
+}
+
+int trata_falta_codigo(int *quadro){
+
+}
+
+void inicia_memoria(void){
+
+}
+
 // métricas
 
 /*
@@ -265,6 +317,13 @@ void imprime_media(int soma, int n){
     so_imprime_int(v / 10);
     escreve_caractere('.');
     so_imprime_int(v % 10);
+}
+
+/*
+gera o relatorio no console com as estatisticas
+*/
+void so_relatorio(void){
+
 }
 
 /*
@@ -531,3 +590,38 @@ int bloqueia(int *quadro, int motivo, int arg)
     tabela[atual].arg = arg;
     return so_troca(quadro, 0);
 }
+/*
+essa funcao tem que ser adaptada com as novas exigencias do t3
+*/
+int so_mata(int *quadro){
+
+}
+
+/*
+essa funcao tem que ser adaptada com as novas exigencias do t3
+*/
+int so_syscall(int *quadro, int num, int a1, int a2){
+
+}
+
+/*
+essa funcao tem que ser aadataptada com as novas exigencias do t3
+*/
+void so_excecao(int *quadro, int num){
+
+}
+
+/*
+essa funcao tem que ser adaptada com as novas exigencias do t3
+*/
+void so_tick(int *quadro){
+
+}
+
+/*
+essa funcao tem que ser adaptada com as novas exigencias do t3
+*/
+void so_inicia(int *quadro_boot){
+
+}
+
