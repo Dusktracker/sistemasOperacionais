@@ -261,8 +261,15 @@ void libera_espaco(int i){ // int i e posicao dentro do vetor tabela
     tabela[i].pt = 0;  // zera o endereco da tabela de paginas
 }
 
+// carrega uma pagina p do programa prog (1 pagina = 1 setor) para o quadro q
 void le_pagina(int prog, int p, int q){
-
+    int l;
+    l = prog_ini[prog] + p; // setor inicial do programa + nr da pagina que queremos carregar 
+    le_setor(l/720, (l/18)%40, l%18, q*512); // numero de stor -> coordenadas fisicas do disco
+    // 720 setores por face
+    // 40 trilhas por face
+    // 18 setores por trilha
+    // no final, endereco fisico de destino
 }
 
 void envelhece(void){
