@@ -123,7 +123,11 @@ void so_halt(void);
 void le_setor(int face, int trila, int setor, int destino);
 int fim_kernel(void);
 
-//reutilizada do t2
+/*
+imprime uma string no console, caractere por caractere
+função auxiliar usada pelo proprio so para montar mensagens de
+relatorios no console
+*/
 void so_imprime(char *s)
 {
     while (*s != 0) {
@@ -132,7 +136,10 @@ void so_imprime(char *s)
     }
 }
 
-//reutilizada do t2
+/*
+imprime um inteiro no console
+usa recursão
+*/
 void so_imprime_int(int v)
 {
     if (v < 0) {
@@ -145,7 +152,9 @@ void so_imprime_int(int v)
     escreve_caractere('0' + v % 10);
 }
 
-//reutilizada do t2
+/*
+imprime hexa no console
+*/
 void so_imprime_hex(int v)
 {
     char *d;
@@ -156,7 +165,10 @@ void so_imprime_hex(int v)
     }
 }
 
-//reutilizada do t2
+/*
+imprime um rótulo, um número e depois quebra uma linha
+ex: linha("PID: ", 3)
+*/
 void linha(char *rotulo, int v)
 {
     so_imprime(rotulo);
@@ -166,7 +178,22 @@ void linha(char *rotulo, int v)
 
 // métricas
 
-//reutilizada do t2
+/*
+altera o estado de um processo e atualiza as estatisticas relacionadas
+ao tempo ue ele passou em cada estado
+a função recebe:
+- i: a posição do processo na tabela
+- novo: estado para o qual vai mudar
+o fluxo é:
+1: descobre qual registro de estatisticapertence ao processo usadno o pid
+2: consulta o tique atual do relogio
+3: verifica o estado anterior
+4: acumula o tempo que o processo passou naquele estado
+5: atualiza o estado para novo
+6: incrementa o contador de entradas no novo estado
+7: se o novo estado for LIVRE, registra o momento em que o processo terminou 
+
+*/
 void muda_estado(int i, int novo){
     int e;
     int agora;
@@ -205,7 +232,17 @@ void muda_estado(int i, int novo){
     }
 }
 
-//reutilizada do t2
+/*
+recalcular a prioridade de um processo com base em quanto do seu
+quantum ele utilizou
+ex: quantum = 2
+O processo utilizou os 2 tiques: usado = 2
+A prioridade calculcada a partir do uso sera 1000
+se a prioridade antes era 500, a nova sera (1000+ 500)/2
+
+o calculo considera o uso de CPU para atualizar a prioridade. Quanto
+maior o valor numerico, menor a prioridade no proximo escalonamento.
+*/
 void atualiza_prio(int i){
     int e;
     int usado;
@@ -214,7 +251,10 @@ void atualiza_prio(int i){
     est[e].prio = (est[e].prio + usado * 1000 / QUANTUM) / 2;
 }
 
-//reutilizada do t2
+/*
+recebe uma soma de valores
+n: qtd de valores
+*/
 void imprime_media(int soma, int n){
     int v;
     if (n == 0){
@@ -227,7 +267,9 @@ void imprime_media(int soma, int n){
     so_imprime_int(v % 10);
 }
 
-// reutilizada do t2
+/*
+encerra
+*/
 void so_fim(void)
 {
     so_relatorio();
@@ -236,21 +278,40 @@ void so_fim(void)
 
 //processos
 
-//reutilizada do t2
+/*
+contem um laço infinito
+ela representa um processo ocioso(agurdando processos bloqueados
+voltarem ao trabalho)
+quando nao existe nenhum processo pronto para executar, mas ainda existem
+processos vivos e bloqueados, o sistema execta esse processo ocioso. As
+interrupções continuam permitindoq ue o sistema perceba quando algum evento
+acontece e possa acordar processos.
+*/
 void ocioso(void){
     for(;;){
 
     }
 }
 
+void instala_ocioso(){
 
-//reutilizada do t2
+}
+
+void monta_processo(){
+
+}
+
+/*
+enfilera o numero i no final da fila
+*/
 void fila_entra(int i){
     fila[nf] = i;
     nf = nf + 1;
 }
 
-//reutilizada do t2
+/*
+remove o numero i do comeco da fila
+*/
 void fila_remove(int i){
     for(int k = 0; k < nf; k++){
         if(fila[k] == i){
@@ -263,6 +324,13 @@ void fila_remove(int i){
     }
 }
 
+int so_cria(){
+
+}
+
+/*
+busca o pid(process identifier)
+*/
 int busca_pid(int pid){
     for(int i = 0; i < MAX_PROC; i++){
         if(tabela[i].estado != LIVRE && tabela[i].pid == pid){
@@ -272,13 +340,19 @@ int busca_pid(int pid){
     return -1;
 }
 
+/*
+verifica se tem pelo menos 1 processo ativo na tabela de processos.
+*/
 int ha_vivos(void){
     for(int i = 0; i < MAX_PROC; i++){
         if(tabela[i].estado != LIVRE) return 1;
     }
     return 0;
 }
-
+/*
+essa função salva o contexto(os 16 registradores) do processo atual
+na tabela global de quadros antes de uma troca de contexto
+*/
 void salva_quadro(int *quadro){
     if(atual < 0) return;
     int base = atual * 16;
@@ -288,6 +362,11 @@ void salva_quadro(int *quadro){
     }
 }
 
+/*
+é o caminho inverso do salva_quadro. Ela carrega de volta os 
+16 registradores salvos do processo atual para a CPU antes dele
+voltar a executar.
+*/
 void restaura_quadro(int *quadro){
     if (atual < 0) return;
     int base = atual * 16;
@@ -297,10 +376,30 @@ void restaura_quadro(int *quadro){
     }
 }
 
+/*
+é uma função auxiliar de linha
+recebe o indice de um processo e retorna a sua prioridade
+*/
 int prio_de(int i){
     return est[tabela[i].pid - 1].prio;
 }
 
+/* 
+essa função serve pra escolher qual processo receberá a CPU
+fluxo:
+1:se ja existe um processo executando e ele continua no estado
+EXECUTANDO, mantem o processo e restaura
+2:caso contrario define atual = -1
+3: Se Escalonador = 2, percorre a fila procurando o processo
+com a menor prioridade numérioca.
+4: remove o escolhido da fila
+5: Se o sistema estava contabilizando tempo ocioso, encerra esse
+processo.
+6: atualiza atual para o índice do processo escolhido
+7: reinicia o quantum
+8: muda o estado de escolhido para EXECUTANDO.
+
+*/
 void so_escalona(void){
     int melhor;
     int i;
@@ -333,6 +432,10 @@ void so_escalona(void){
     muda_estado(i, EXECUTANDO);
 }
 
+/*
+faz um processo bloqueado voltar a ficar pronto
+recebe
+*/
 void desbloqueia(int k, int ret){
     quadros[k * 16] = ret;
     muda_estado(k, PRONTO);
@@ -340,6 +443,9 @@ void desbloqueia(int k, int ret){
     fila_entra(k);
 }
 
+/* 
+acorda processos que estavam esperando o término de outro processo
+*/
 void acorda_esperando(int pid){
     for(int k = 0; k < MAX_PROC; k++){
         if(tabela[k].estado == BLOQUEADO && tabela[k].motivo == ESPERA_PROC
@@ -349,6 +455,19 @@ void acorda_esperando(int pid){
     }
 }
 
+/*
+verifica se algum processo bloqueado já pode voltar a executar
+ele percorre os processos e trata dois tipos de espera
+caso 1 - ESPERA_LE:
+-tenta ler um caractere com o le_console()
+-se recebeu um caractere(c >= 0), desbloqueia o processo
+e entrega seu caractere como retorno
+
+caso 2 - ESPERA_ESCREVE
+-verifica se a saída está pronta com saida_pronta()
+-se tiver escreve o caractere
+-desbloqueia
+*/
 void so_pendencias(void){
     int c;
     for(int k = 0; k < MAX_PROC; k++){
@@ -366,6 +485,19 @@ void so_pendencias(void){
     }
 }
 
+/*
+essa funcao coordena a troca de contexto entre processos
+fluxo:
+1: se o processo atual não morreui, salva seu contexto
+2: verifica pendencias de entrada e saida
+3: executa o escalonador para escolher quem vai usar a CPU
+4: se nao encontrou processo pronto
+4.5: se ainda existem processos vivos, ativa o processo ocioso, 
+registra o inicio do periodo ocioso e instala seu contexto
+4.6: se nao existem processos vivos, encerra o sistema com so_fim()
+5: se encontrou  um processo, restaura seu contexto
+6: retorna o valor que estava no registrador de retorno
+*/
 int so_troca(int *quadro, int morto){
     if(morto == 0){
         salva_quadro(quadro);
@@ -387,7 +519,10 @@ int so_troca(int *quadro, int morto){
     return quadro[0];
 }
 
-
+/*
+bloqueia o processo que está executando porque ele precisa 
+esperar alguma coisa
+*/
 int bloqueia(int *quadro, int motivo, int arg)
 {
     atualiza_prio(atual);
