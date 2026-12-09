@@ -238,8 +238,15 @@ int aloca_quadro(int dono, int estado, int pag){
     return q;
 }
 
+//zera todo o conteudo de um quadro fisico (escreve zero em todas as posicoes)
 void zera_quadro(int q){
-
+    int *f;
+    int k;
+    
+    f = (int*) (q * 512); // calcula o endenreço inicial do quadro e converte para ponteiro
+    for (k = 0; k < 256; k++){ // percorre todas as posicoes
+        f[k] = 0;  // e zera todos os bytes
+    }
 }
 
 void libera_espaco(int i){
