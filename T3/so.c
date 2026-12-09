@@ -383,7 +383,58 @@ void imprime_media(int soma, int n){
 gera o relatorio no console com as estatisticas
 */
 void so_relatorio(void){
-
+    int p;
+    int total;
+    total = le_tiques();
+    if (ocioso_ativo == 1) {
+        ocioso_total = ocioso_total + total - ocioso_desde;
+        ocioso_ativo = 0;
+    }
+    so_imprime("\n==== RELATORIO ====\n");
+    linha("escalonador (1=RR, 2=PRIO): ", ESCALONADOR);
+    linha("quantum (tiques): ", QUANTUM);
+    linha("instrucoes por tique: ", ticks_por_fatia);
+    linha("processos criados: ", proximo_pid - 1);
+    linha("tempo total de execucao (tiques): ", total);
+    linha("tempo ocioso (tiques): ", ocioso_total);
+    linha("interrupcoes de relogio (10): ", ints[10]);
+    linha("interrupcoes de console (8): ", le_cnt_console());
+    linha("chamadas de sistema, trap 7: ", ints[7]);
+    linha("violacoes de pagina (excecao 1): ", ints[1]);
+    linha("faltas de pagina (excecao 5): ", ints[5]);
+    linha("processos mortos por excecao: ", n_mortos_excecao);
+    linha("preempcoes: ", n_preempcoes);
+    linha("memoria: carga por demanda (1=sim): ", CARGA_DEMANDA);
+    linha("memoria: politica (1=FIFO, 2=LRU): ", POLITICA);
+    linha("memoria: quadros no pool: ", pool_fim - pool_ini);
+    linha("memoria: faltas de pagina de codigo atendidas: ", n_faltas);
+    linha("memoria: substituicoes de quadro: ", n_subst);
+    linha("memoria: criacoes falhas por falta de memoria: ", n_falha_cria);
+    for (p = 0; p < proximo_pid - 1; p++) {
+        so_imprime("-- pid ");
+        so_imprime_int(p + 1);
+        so_imprime(": retorno=");
+        so_imprime_int(est[p].fim - est[p].criacao);
+        so_imprime(" preempcoes=");
+        so_imprime_int(est[p].preempcoes);
+        so_imprime(" faltas=");
+        so_imprime_int(est[p].faltas);
+        so_imprime(" resposta_media=");
+        imprime_media(est[p].resp_soma, est[p].resp_n);
+        so_imprime("\n   pronto: ");
+        so_imprime_int(est[p].n_pronto);
+        so_imprime("x/");
+        so_imprime_int(est[p].t_pronto);
+        so_imprime("  bloqueado: ");
+        so_imprime_int(est[p].n_bloq);
+        so_imprime("x/");
+        so_imprime_int(est[p].t_bloq);
+        so_imprime("  executando: ");
+        so_imprime_int(est[p].n_exec);
+        so_imprime("x/");
+        so_imprime_int(est[p].t_exec);
+        escreve_caractere('\n');
+    }
 }
 
 /*
