@@ -572,7 +572,7 @@ int so_troca(int *quadro, int morto){
             instala_ocioso(quadro);
             return 0; 
         }
-        so_fm();
+        so_fim();
     }
     restaura_quadro(quadro);
     return quadro[0];
