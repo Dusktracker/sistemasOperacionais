@@ -4,23 +4,20 @@ MONTADOR  = $(MANCHA)/simulador_completo/bin/montador
 SIMULADOR = $(MANCHA)/simulador_completo/bin/simulador
 BIOS      = $(MANCHA)/bios_mancha/src/bios.asm
 
-PROGS = init worker pai teste_escrita teste_pagina
-
+PROGS = init worker pai teste_escrita teste_pagina varre
 all: so.mob disco.img
 
 mkdisco: mkdisco.c
 	gcc -o mkdisco mkdisco.c
 
-%.asm: %.c so.h libso.h
+%.asm: %.c so.h libso.h config.h
 	$(MCC) $< -o $@
-
 
 %.mob: %.asm crt0.asm libso.asm ulib.asm
 	$(MONTADOR) crt0.asm libso.asm ulib.asm $< -o $@
 
 disco.img: mkdisco $(addsuffix .mob,$(PROGS))
 	./mkdisco disco.img $(addsuffix .mob,$(PROGS))
-
 
 so.mob: $(BIOS) ponte.asm so.asm fim.asm
 	$(MONTADOR) $(BIOS) ponte.asm so.asm fim.asm -o so.mob
