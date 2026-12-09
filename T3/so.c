@@ -192,8 +192,27 @@ int aloca_livre(void){
     return -1;
 }
 
+/*escolhe qual pagina vai ser removida da memoria quando nao houver mais quadros livres*/
 int escolhe_vitima(void){
-
+    int q;    // quadro
+    int v;    // vitima
+    v = -1;         // -1 significa que nenhum quadro foi selecionado
+    for (q = pool_ini; q < pool_fim; q++) {   // percorre os quadros da memória que podem ser substituidos
+        if (qf_estado[q] == 3) {             // estado que permite a substituicao
+            if (v<0) { 
+                v = q;                        // efetua a substituicao
+            } else if (POLITICA == 1) {       // FIFO
+                if (qf_cheg[q] < qf_cheg[v]) {    // se o quadro atual chegou antes da vitima...
+                    v = q;                        // ...ele passa a ser a nova vitima
+                }
+            } else {                          // LRU 
+                if (qf_cont[q] < qf_cont[v] || (qf_cont[q] == qf_cont[v] && qf_cheg[q] < qf_cheg[v])) {
+                    v = q;
+                }  // contador do quadro atual < vitima candidata || (se forem iguais), escolhe o que chegou primeiro 
+            }
+        }
+    }
+    return v;
 }
 
 int aloca_quadro(int dono, int estado, int pag){
