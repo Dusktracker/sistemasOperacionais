@@ -215,8 +215,27 @@ int escolhe_vitima(void){
     return v;
 }
 
+// tenta alocar um quadro fisico para uma pagina de um processo
 int aloca_quadro(int dono, int estado, int pag){
-
+    int q; 
+    int *t;          //ponteiro da tabela
+    q = aloca_livre();    // procura um quadro disponivel
+    if (q<0){            // se o valor do quadro for -1
+        q = escolhe_vitima();  // cai no escolhe_vitima (fifo/lru)
+        if (q < 0) {       // nao foi encontrada vitima
+            return -1;
+        }
+        t = (int*) tabela[qf_dono[q]].pt;  // .pt indica o endereço da tabela de paginas do processo. q e a vitima, tabela e a estrutura
+        t[qf_pag[q]] = 0;             // coloca zero na entrada da pag antiga - torna-se inacessivel
+        n_subst++;                    // incrementa o contador de substituicoes
+    }
+    qf_estado[q]=estado;   // registra estado do quadro
+    qf_dono[q] = dono;     // registra qual proc é proprietario do quadro
+    qf_pag[q] = pag;       // registra qual pag esta sendo armazenada
+    qf_cheg[q] = seq_cheg;   // registra ordem de chegada do quadro 
+    seq_cheg = seq_cheg + 1;  // incrementa 
+    qf_cont[q] = 128;  // inicializa contador de envelhecimento (binario)
+    return q;
 }
 
 void zera_quadro(int q){
