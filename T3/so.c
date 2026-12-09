@@ -249,8 +249,16 @@ void zera_quadro(int q){
     }
 }
 
-void libera_espaco(int i){
-
+// libera quadros fisicos de um processo para reutilizacao por outros processos
+void libera_espaco(int i){ // int i e posicao dentro do vetor tabela
+    int q;
+    for (q = pool_ini; q < pool_fim; q++){ // percorre todos os quadros do pool
+        if (qf_estado[q] >=2 && qf_dono[q] == i){  // estado 2 ou 3: ocupado && verifica se o quadro pertence ao processo que queremos liberar
+            qf_estado[q] = 1;  // marca o quadro como livre
+            qf_dono[q] = -1;   // remove a associacao do antigo dono
+        }
+    }
+    tabela[i].pt = 0;  // zera o endereco da tabela de paginas
 }
 
 void le_pagina(int prog, int p, int q){
