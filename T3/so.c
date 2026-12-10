@@ -566,6 +566,7 @@ int ha_vivos(void){
     }
     return 0;
 }
+
 /*
 essa função salva o contexto(os 16 registradores) do processo atual
 na tabela global de quadros antes de uma troca de contexto
@@ -748,6 +749,7 @@ int bloqueia(int *quadro, int motivo, int arg)
     tabela[atual].arg = arg;
     return so_troca(quadro, 0);
 }
+
 /*
 essa funcao tem que ser adaptada com as novas exigencias do t3
 */
