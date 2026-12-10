@@ -463,8 +463,16 @@ void ocioso(void){
     }
 }
 
-void instala_ocioso(){
-
+// ocioso: modo usuario (S=0), P=1, interrupcoes ligadas, tabela identidade do kernel
+void instala_ocioso(int *quadro){ //ponteiro quadro
+    int k;
+    for (k = 0; k < 16; k++){ //percorre as posicoes do contexto do processo
+        quadro[k] = 0; // substitui por zero 
+    }
+    quadro[6] = (int) &pilha_ocioso[31]; //stack pointer; começamos pelo endereco da ultima posicao
+    quadro[7] = (int) ocioso; // instruction pointer; define o endereco da primeira instr que sera executada
+    quadro[8] = 0x4000; // status register; bits controlam execucao do processador 
+    quadro[12] = tab_kernel; // registrador s4; endereço da tabela de paginas do kernel
 }
 
 void monta_processo(){
