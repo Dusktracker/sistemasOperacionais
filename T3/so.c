@@ -276,7 +276,105 @@ void envelhece(void){
 
 }
 
+
+/*
+prepara a memoria virtual de um processo, reserva espaço pra:
+- tabela de paginas (1 quadro)
+- os dados do programa
+- a pilha do processo (NPILHA quadros)
+validando se tudo é possivel.
+recebe a posicao do processo na tabela e o numero da pagina virtual de codigo que esta faltando
+*/
 int cria_espaco(int i, int prog){
+    int q;
+    int p;
+    int *pt;
+
+    /*
+    Cada programa usa no maximo 128 paginas virtuais de codigo/dados.
+    As paginas da pilha ficam logo depois das paginas ocupadas pelo
+    programa, conforme o SP montado em monta_processo().
+    */
+    if (i < 0 || i >= MAX_PROC || prog < 0 || prog >= n_progs) {
+        return -1;
+    }
+    if (prog_np[prog] < 1 || prog_pd[prog] < 0 ||
+        prog_pd[prog] > prog_np[prog] ||
+        prog_np[prog] + NPILHA > 128) {
+        return -1;
+    }
+
+    tabela[i].pt = 0;
+
+    /*
+    A tabela tem 256 palavras (512 bytes), portanto ocupa um quadro.
+    Registra o endereco imediatamente para que libera_espaco() possa
+    desfazer qualquer alocacao parcial se uma etapa posterior falhar.
+    */
+    q = aloca_quadro(i, 2, -1);
+    if (q < 0) {
+        return -1;
+    }
+    tabela[i].pt = q * 512;
+    pt = (int *) tabela[i].pt;
+    zera_quadro(q);
+
+    /*
+    Na tabela, 0..127 sao paginas de codigo e 128..255 sao paginas
+    de dados. As paginas de dados anteriores a prog_pd nao possuem
+    dados inicializados: compartilham o quadro de zeros como somente leitura.
+    */
+    for (p = 0; p < prog_pd[prog]; p++) {
+        pt[128 + p] = 0x4000 | (quadro_zero / 512);
+    }
+
+    /*
+    Com carga completa, aloca e carrega todas as paginas de codigo agora.
+    Com carga por demanda, as entradas de codigo ficam zeradas (ausentes)
+    e serao preenchidas pelo tratador de falta de pagina.
+    */
+    if (CARGA_DEMANDA == 0) {
+        for (p = 0; p < prog_pd[prog]; p++) {
+            q = aloca_quadro(i, 2, p);
+            if (q < 0) {
+                libera_espaco(i);
+                return -1;
+            }
+            le_pagina(prog, p, q);
+            pt[p] = 0x4000 | q;
+        }
+    }
+
+    /*
+    As paginas de dados inicializados sao carregadas do disco em quadros
+    privados e gravaveis. 0x8000 significa escrita permitida, ainda nao
+    marcada como modificada.
+    */
+    for (p = prog_pd[prog]; p < prog_np[prog]; p++) {
+        q = aloca_quadro(i, 2, 128 + p);
+        if (q < 0) {
+            libera_espaco(i);
+            return -1;
+        }
+        le_pagina(prog, p, q);
+        pt[128 + p] = 0x8000 | q;
+    }
+
+    /*
+    A pilha ocupa NPILHA paginas depois do programa. Ela comeca zerada e
+    gravavel; o ponteiro inicial e definido em monta_processo().
+    */
+    for (p = prog_np[prog]; p < prog_np[prog] + NPILHA; p++) {
+        q = aloca_quadro(i, 2, 128 + p);
+        if (q < 0) {
+            libera_espaco(i);
+            return -1;
+        }
+        zera_quadro(q);
+        pt[128 + p] = 0x8000 | q;
+    }
+
+    return 0;
 
 }
 
@@ -295,6 +393,10 @@ void erro_inicia_memoria(char *mensagem){
     so_halt();
 }
 
+/*
+le o arquivo do disco, verifica condicoes pra criar o pool e cria o pool depois do kernel
+
+*/
 void inicia_memoria(void){
     int fim;
     int q;
