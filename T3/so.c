@@ -475,8 +475,18 @@ void instala_ocioso(int *quadro){ //ponteiro quadro
     quadro[12] = tab_kernel; // registrador s4; endereço da tabela de paginas do kernel
 }
 
-void monta_processo(){
-
+void monta_processo(int i, int prog, int arg){ // i indice do proc, prog indice do prog, arg argumento que sera entregue ao proc
+    int base;
+    int k;
+    base = i * 16; // cada processo tem um contexto com 16 posicoes dentro do quadro[]
+    for (k = 0; k < 16; k++) {
+        quadros[base + k] = 0; // inicialmente todas as posicoes recebem valor 0
+    }
+    quadros[base + 0] = arg; // posicao 0 recebe o argumento 
+    quadros[base + 6] = (prog_np[prog] + NPILHA) * 512; // stack pointer; qtd paginas prog + qtd pagina reserv pilha -> converte em endereco
+    quadros[base + 7] = 0; // instruction pointer; endereco inicial de execucao
+    quadros[base + 8] = 0x4000; // registrador de estado
+    quadros[base + 12] = tabela[i].pt; // registrador s4; endereco de tabelas de paginas do proc
 }
 
 /*
