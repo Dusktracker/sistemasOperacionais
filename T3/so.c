@@ -512,8 +512,37 @@ void fila_remove(int i){
     }
 }
 
-int so_cria(){
-
+int so_cria(int prog, int arg){
+    int i;
+    int e;
+    if (proximo_pid > MAX_PID){ // se o proximo pid passa do limite de pid, funcao falha
+        return -1;
+    }
+    if (prog < 0 || prog >= n_progs){ // se o programa for negativo ou igual/maior que n_progs, falha
+        return -1;
+    }
+    for (i = 0; i < MAX_PROC; i++){ 
+        if (tabela[i].estado == LIVRE){ // percorre o loop e procura uma posicao com estado livre
+            tabela[i].prog = prog;  // registra qual programa vai ser criado
+            if (cria_espaco(i, prog) < 0){  // prepara a memoria do espaco. se falhar, incrementa contador e retorna erro (chama libera_espaco)
+                n_falha_cria++;
+                return -1;
+            }
+            monta_processo(i, prog, arg); // monta o contexto e os 16 valores iniciais do processo
+            tabela[i].pid = proximo_pid; //recebe o proximo pid disponivel
+            tabela[i].motivo = 0;
+            tabela[i].arg = 0;
+            e = proximo_pid - 1; //pid comecam em 1, indices do vetor comecam em 0 
+            est[e].criacao = le_tiques(); //instante que o processo foi criado
+            est[e].desde = est[e].criacao; //instante que comeca a contabilizacao do estado atual
+            est[e].prio = 500; // prioridade inicial
+            proximo_pid++; //incrementa o pid
+            muda_estado(i, PRONTO); //processo se torna pronto
+            fila_entra(i); //insere o indice i na fila de processos prontos
+            return tabela[i].pid; //retorna o pid do processo criado
+        }
+    }
+    return -1; //nao encontrou posicao livre para criar outro processo
 }
 
 /*
