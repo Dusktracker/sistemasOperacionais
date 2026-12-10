@@ -824,7 +824,7 @@ remove o numero i do comeco da fila
 void fila_remove(int i){
     for(int k = 0; k < nf; k++){
         if(fila[k] == i){
-            for(int j = k; nf - 1; j++){
+            for(int j = k; j < nf - 1; j++){
                 fila[j] = fila[j + 1];
             }
             nf = nf - 1;
@@ -1072,10 +1072,37 @@ int bloqueia(int *quadro, int motivo, int arg)
 }
 
 /*
-essa funcao tem que ser adaptada com as novas exigencias do t3
+Encerra o processo indicado por pid; pid zero indica o processo atual.
+No T3, tambem libera os quadros de memoria que pertencem ao processo.
 */
-int so_mata(int *quadro){
+int so_mata(int *quadro, int pid){
+    int i;
 
+    i = atual;
+    if (pid != 0) {
+        i = busca_pid(pid);
+    }
+    if (i < 0 || i >= MAX_PROC || tabela[i].estado == LIVRE) {
+        return -1;
+    }
+
+    if (tabela[i].estado == PRONTO) {
+        fila_remove(i);
+    }
+
+    acorda_esperando(tabela[i].pid);
+    muda_estado(i, LIVRE);
+    libera_espaco(i);
+
+    if (tabela[i].pid == 1) {
+        so_fim();
+    }
+
+    if (i != atual) {
+        return 0;
+    }
+
+    return so_troca(quadro, 1);
 }
 
 /*
@@ -1086,10 +1113,31 @@ int so_syscall(int *quadro, int num, int a1, int a2){
 }
 
 /*
-essa funcao tem que ser aadataptada com as novas exigencias do t3
+Trata as excecoes do sistema operacional, que podem ser:
+1 - violacao de pagina
+5 - falta de pagina
 */
 void so_excecao(int *quadro, int num){
+    if (quadro == 0 || num < 1 || num > 5 ||
+        atual < 0 || atual >= MAX_PROC ||
+        tabela[atual].estado == LIVRE) {
+        so_halt();
+        return;
+    }
 
+    inits[num] = inits[num] + 1;
+
+    /*
+    Uma falta de quadro pode ser resolvida quando o codigo da pagina
+    ainda esta no disco. Ao retornar, a ponte restaura o quadro e a CPU
+    tenta novamente a instrucao que causou a falta.
+    */
+    if (num == 5 && trata_falta_codigo(quadro) == 0) {
+        return;
+    }
+
+    n_mortos_excecao = n_mortos_excecao + 1;
+    so_mata(quadro, 0);
 }
 
 /*
