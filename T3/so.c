@@ -284,8 +284,132 @@ int trata_falta_codigo(int *quadro){
 
 }
 
-void inicia_memoria(void){
+/*
+interrompe a inicializacao quando o kernel ou o diretorio do disco
+nao podem ser usados com seguranca.
+*/
+void erro_inicia_memoria(char *mensagem){
+    so_imprime("[SO] erro ao iniciar memoria: ");
+    so_imprime(mensagem);
+    escreve_caractere('\n');
+    so_halt();
+}
 
+void inicia_memoria(void){
+    int fim;
+    int q;
+    int p;
+    int *tab;
+    int *dir;
+
+    /*
+    O pool fica entre o fim da imagem do kernel e QUADRO_FIM.
+    Os quadros a partir desse limite incluem as pilhas da BIOS e nao
+    podem ser entregues aos processos.
+    */
+    if (QUADRO_FIM < 3 || QUADRO_FIM > 128) {
+        erro_inicia_memoria("limite de quadros do sistema invalido");
+        return;
+    }
+
+    fim = fim_kernel();
+    if (fim <= 0) {
+        erro_inicia_memoria("nao foi possivel localizar o fim do kernel");
+        return;
+    }
+
+    quadro_ini = (fim + 511) / 512;
+    if (quadro_ini + 2 >= QUADRO_FIM) {
+        erro_inicia_memoria("kernel nao deixa quadros para o pool");
+        return;
+    }
+
+    tab_kernel = quadro_ini * 512;
+    quadro_zero = (quadro_ini + 1) * 512;
+
+    /*
+    O vetor qf_* tem 128 entradas, mas o pool termina antes das pilhas
+    reservadas para o sistema. LIMITE_QUADROS pode reduzir o pool.
+    */
+    pool_ini = quadro_ini + 2;
+    pool_fim = QUADRO_FIM;
+    if (LIMITE_QUADROS < 0) {
+        erro_inicia_memoria("LIMITE_QUADROS nao pode ser negativo");
+        return;
+    }
+    if (LIMITE_QUADROS > 0 &&
+        pool_ini + LIMITE_QUADROS < pool_fim) {
+        pool_fim = pool_ini + LIMITE_QUADROS;
+    }
+
+    /*
+    Inicializa os metadados dos quadros. O estado 0 identifica quadros
+    fora do pool; os quadros reservados do sistema usam estado 2 e os
+    quadros disponiveis para processos comecam no estado 1 (livre).
+    */
+    for (q = 0; q < 128; q++) {
+        qf_estado[q] = 0;
+        qf_dono[q] = -1;
+        qf_pag[q] = -1;
+        qf_cont[q] = 0;
+        qf_cheg[q] = 0;
+    }
+
+    for (q = 0; q < pool_ini; q++) {
+        qf_estado[q] = 2;
+    }
+    for (q = pool_ini; q < pool_fim; q++) {
+        qf_estado[q] = 1;
+    }
+
+    /*
+    A tabela do kernel mapeia as paginas virtuais de codigo e de dados
+    para os quadros fisicos de mesmo numero. O tipo 1 e somente leitura
+    para processos de usuario; o kernel roda em modo supervisor.
+    */
+    tab = (int *) tab_kernel;
+    for (p = 0; p < 128; p++) {
+        tab[p] = 0x4000 | p;
+        tab[128 + p] = 0x4000 | p;
+    }
+
+    /*
+    Le o diretorio do setor linear 0 e copia seus campos para as tabelas
+    usadas pelo kernel. Depois zera o quadro, que sera compartilhado como
+    pagina somente leitura contendo zeros pelos processos.
+    */
+    le_setor(0, 0, 0, quadro_zero);
+    dir = (int *) quadro_zero;
+    n_progs = dir[0];
+    if (n_progs < 1 || n_progs > MAX_PROGS) {
+        zera_quadro(quadro_zero / 512);
+        erro_inicia_memoria("quantidade de programas invalida no diretorio");
+        return;
+    }
+
+    for (p = 0; p < n_progs; p++) {
+        prog_ini[p] = dir[1 + p * 4];
+        prog_np[p] = dir[2 + p * 4];
+        prog_pd[p] = dir[3 + p * 4];
+        prog_sd[p] = dir[4 + p * 4];
+
+        if (prog_ini[p] < 1 || prog_np[p] < 1 ||
+            prog_np[p] > 1440 ||
+            prog_ini[p] + prog_np[p] > 1440 ||
+            prog_pd[p] > prog_np[p]) {
+            zera_quadro(quadro_zero / 512);
+            erro_inicia_memoria("entrada de programa invalida no diretorio");
+            return;
+        }
+    }
+
+    zera_quadro(quadro_zero / 512);
+
+    seq_cheg = 0;
+    cont_env = 0;
+    n_faltas = 0;
+    n_subst = 0;
+    n_falha_cria = 0;
 }
 
 // métricas
@@ -397,11 +521,11 @@ void so_relatorio(void){
     linha("processos criados: ", proximo_pid - 1);
     linha("tempo total de execucao (tiques): ", total);
     linha("tempo ocioso (tiques): ", ocioso_total);
-    linha("interrupcoes de relogio (10): ", ints[10]);
+    linha("interrupcoes de relogio (10): ", inits[10]);
     linha("interrupcoes de console (8): ", le_cnt_console());
-    linha("chamadas de sistema, trap 7: ", ints[7]);
-    linha("violacoes de pagina (excecao 1): ", ints[1]);
-    linha("faltas de pagina (excecao 5): ", ints[5]);
+    linha("chamadas de sistema, trap 7: ", inits[7]);
+    linha("violacoes de pagina (excecao 1): ", inits[1]);
+    linha("faltas de pagina (excecao 5): ", inits[5]);
     linha("processos mortos por excecao: ", n_mortos_excecao);
     linha("preempcoes: ", n_preempcoes);
     linha("memoria: carga por demanda (1=sim): ", CARGA_DEMANDA);
