@@ -89,15 +89,15 @@ int ocioso_desde;       //tique em que o periodo atual de ociosidade começou.
 //memoria fisica: metadados de cada quadro (indice = n do quadro)
 
 int qf_estado[128];         //0 fora do pool, 1 livre, 2 em uso fixo(tabela/dados/pilha), 3 codigo(substituivel)
-int qf_dono[128];           //indice do processo dono
-int qf_pag[128];            //pagina virtual de codigo que ocupa(estado 3)
+int qf_dono[128];           //indice do processo dono do quadro
+int qf_pag[128];            //guarda o numero da pagina virtual de codigo(estado = 3) armazenada no quadro
 int qf_cont[128];           //contador de envelhecimento (LRU), 8 bits
 int qf_cheg[128];           //ordem de chegada (FIFO)
 
-int seq_cheg;
+int seq_cheg;               //guarda o proximo numero que sera atribuido como ordem de chegada
 int cont_env;               //tiques desde o ultimo envelhecimento
-int pool_ini;               //pool de quadros depois do kernel
-int pool_fim;               //
+int pool_ini;               //guarda o numero do primeiro quadro pertecente ao pool de quadros do processo
+int pool_fim;               //guarda o limite final do pool.Ex: pool_ini = 10, pool_fim = 15 -> o pool contem os quadros 10, 11, 12, 13, 14
 int quadro_ini;             //primeiro quadro depois do kernel
 int tab_kernel;             //endereco fisico da tabela identidade do kernel
 int quadro_zero;            //quadro compartilhado so de leitura(zeros)
@@ -106,11 +106,11 @@ int n_subst;                //substituição de quadro
 int n_falha_cria;           //criacoes de processo que falharam por falta de memoria
 
 //diretorio de programas(lido do disco)
-int n_progs;
-int prog_ini[MAX_PROGS];    //setor linear inicial
-int prog_np[MAX_PROGS];     //paginas do programa
-int prog_pd[MAX_PROGS];     //primeira pagina com dados gravaveis
-int prog_sd[MAX_PROGS];     //bit p = 1: a pagina p comeca com o imediato de uma instrucao que comeca na pagina p - 1
+int n_progs;                //quantidade de programas existentes no diretorio
+int prog_ini[MAX_PROGS];    //setor inicial do programa no disco
+int prog_np[MAX_PROGS];     //qantidade de paginas do programa
+int prog_pd[MAX_PROGS];     //primeira pagina que contem dados graváveis
+int prog_sd[MAX_PROGS];     //informação sobre instruções que começam em uma página e continuam na seguinte
 
 //implementadas em ponte.asm / fim.asm
 
@@ -179,9 +179,11 @@ void linha(char *rotulo, int v)
 // memoria fisica(quadros)
 
 /*
-essa funcao faz parte do t3
-procura um quadro fisico disponivel no intervalo [pool_ini, pool_fim]
-retorna o indice q do primeiro quadro livre encontrado(qf_estado[q])
+essa funcao procura um quadro de memoria fisica que esteja livre para ser utilizado
+por algum processo
+
+o pool_ini e pool_fim delimitam a regiao de memoria que o SO reservou para os processos
+o valor 1 significa que o quadro está livre, ai retorna o numero do quadro
 */
 int aloca_livre(void){
     for(int q = pool_ini; q < pool_fim; q++){
@@ -191,8 +193,24 @@ int aloca_livre(void){
     }
     return -1;
 }
+/*
+Essa função procura uma pagina de codigo qf_estado[q] == 3 que possa ser retirada da memoria
+obs: essa funcao apenas escolhe qual quadro vai ser substituido. Ela ainda nao retira a pagina da 
+memória. A funcao que faz isso eh a aloca_quadro()
 
-/*escolhe qual pagina vai ser removida da memoria quando nao houver mais quadros livres*/
+Para realizar a substituicao tem 2 possibilidades: FIFO e LRU
+
+Se a politica = 1 -> FIFO, onde a ideia é retirar a página que chegou primeiro à memória com
+qf_cheg que guarda a ordem de chegada de cada pagina
+
+Se a politica nao for = 1 cai no caso de LRU. o LRU remove o item que ficou mais tempo sem ser acessado
+e pra isso a gente usou um contador que é qf_cont
+qf_cont guarda um contador que representa o histórico reecnte de acessos à pagina.
+- contador menor: indica que a pagina teve menos acessos recentes
+- contador maior: indica que a pagina teve mais acessos recentes
+
+portanto, o que iremos retirar é o de menor contador, 
+*/
 int escolhe_vitima(void){
     int q;    // quadro
     int v;    // vitima
@@ -215,27 +233,56 @@ int escolhe_vitima(void){
     return v;
 }
 
-// tenta alocar um quadro fisico para uma pagina de um processo
+/*
+o intuito da funcao é conseguir um quadro fisico para determinado processo. Primeiro
+tenta usar um quadro livre. Se não existir escolhe uma vitima e reaproveita o quadro
+dela
+
+os param sao:
+-dono: indice do processo que receberá o quadro
+-estado: tipo de operação: 2 para fxo, 3 para codigo substituivel
+-pag: numero da pagina virtual de codigo que ocupara o quadro
+*/
 int aloca_quadro(int dono, int estado, int pag){
     int q; 
-    int *t;          //ponteiro da tabela
+    int *t;          //ponteiro que sera utilizado para acessar a tabela de paginas
+                     //do processo que atualmente ocupa o quadro escolhido como vitima
+
     q = aloca_livre();    // procura um quadro disponivel
+
     if (q<0){            // se o valor do quadro for -1
         q = escolhe_vitima();  // cai no escolhe_vitima (fifo/lru)
         if (q < 0) {       // nao foi encontrada vitima
             return -1;
         }
+
+        /*antes de reutilizar o quadro tem que avisar o processo antigo que a pagina que estava nele
+        nao esta mais presente na memoria
+        
+        qf_dono[q] informa o indice do processo que era dono do quadro
+        tabela[...].pt fornece o endereço fisico da tabela de paginas desse processo
+        o cast transforma esse endereco num pointer pra acessar a tabela
+        */
         t = (int*) tabela[qf_dono[q]].pt;  // .pt indica o endereço da tabela de paginas do processo. q e a vitima, tabela e a estrutura
+
+        /*
+        qf_pag[q] informa qual página virtual estava armazenada nesse quadro.
+        Coloca 0 nessa entrada da tabela antiga para indicar que a página nao esta mais mapeada 
+        na memoria fisica
+
+        obs: isso nao apag o conteudo do quadro, apenas invalida o mapeamento da pagina antiga
+        */
         t[qf_pag[q]] = 0;             // coloca zero na entrada da pag antiga - torna-se inacessivel
+
         n_subst++;                    // incrementa o contador de substituicoes
     }
     qf_estado[q]=estado;   // registra estado do quadro
     qf_dono[q] = dono;     // registra qual proc é proprietario do quadro
     qf_pag[q] = pag;       // registra qual pag esta sendo armazenada
-    qf_cheg[q] = seq_cheg;   // registra ordem de chegada do quadro 
+    qf_cheg[q] = seq_cheg;   // registra ordem de chegada do quadro (usado pela politica FIFO e como criterio de desempate do LRU)
     seq_cheg = seq_cheg + 1;  // incrementa 
     qf_cont[q] = 128;  // inicializa contador de envelhecimento (binario)
-    return q;
+    return q; //retorna o quadro que foi reservado.
 }
 
 //zera todo o conteudo de um quadro fisico (escreve zero em todas as posicoes)
@@ -249,7 +296,9 @@ void zera_quadro(int q){
     }
 }
 
-// libera quadros fisicos de um processo para reutilizacao por outros processos
+/* libera quadros fisicos de um processo para reutilizacao por outros processos
+
+*/
 void libera_espaco(int i){ // int i e posicao dentro do vetor tabela
     int q;
     for (q = pool_ini; q < pool_fim; q++){ // percorre todos os quadros do pool
@@ -277,8 +326,8 @@ Faz cada com que cada pagina do pool de quadros envelheça, ou seja, diminui o v
 faz isso pra que o algoritmo LRU funcione, pois ele escolhe a vitima com o menor contador.
 */
 void envelhece(void){
-    int q;
-    int dono;
+    int q; //numero do quadro fisico que esta sendo analisado
+    int dono; 
     int pag;
     int entrada;
     int acessada;
@@ -294,18 +343,22 @@ void envelhece(void){
             dono = qf_dono[q];
             pag = qf_pag[q];
 
+            //verifica se os dados registrados sobre o quadro saovalidos
             if (dono >= 0 && dono < MAX_PROC &&
                 pag >= 0 && pag < 128 &&
                 tabela[dono].estado != LIVRE &&
-                tabela[dono].pt != 0) {
-                pt = (int *) tabela[dono].pt;
-                entrada = pt[pag];
-                acessada = entrada & 0x2000;
+                tabela[dono].pt != 0)
+                {
+                pt = (int *) tabela[dono].pt; //obtem o endereço da tabela de paginas do processo
+                entrada = pt[pag]; //consulta a entrada referente a pagina analisada
+                acessada = entrada & 0x2000; //verifica se o bit e acesso(0x2000) está ligado
+                                             //se estiver, acessada sera diferente de 0
 
-                qf_cont[q] = qf_cont[q] >> 1;
-                if (acessada != 0) {
-                    qf_cont[q] = qf_cont[q] | 128;
-                    pt[pag] = entrada - 0x2000;
+                qf_cont[q] = qf_cont[q] >> 1; //DIVIDE O CONTADOR POR 2 fazendo referencias antigas perderem a importancia
+                if (acessada != 0) { //se a pagina foi acessada desde a ultima amostragem
+                    qf_cont[q] = qf_cont[q] | 128; //marca o bit mais significativo do contador
+                    pt[pag] = entrada - 0x2000; //limpa o bit de acesso na entrada da tabela, assim da rpa verificar novos acessos 
+                                                //no proximo intervalo
                 }
             }
         }
