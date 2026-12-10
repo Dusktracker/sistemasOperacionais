@@ -1106,7 +1106,7 @@ int so_mata(int *quadro, int pid){
 }
 
 /*
-essa funcao tem que ser adaptada com as novas exigencias do t3
+adiciona o argumento a2 na criacao do processo a1, que é o indice do programa no diretorio do disco
 */
 int so_syscall(int *quadro, int num, int a1, int a2)
 {
@@ -1218,9 +1218,51 @@ void so_tick(int *quadro){
 }
 
 /*
-essa funcao tem que ser adaptada com as novas exigencias do t3
+Inicializa a memoria virtual, cria o processo init e instala seu contexto
+no quadro de boot para que ele comece a executar em modo usuario.
 */
 void so_inicia(int *quadro_boot){
+    int i;
+    int pid_init;
 
+    if (quadro_boot == 0) {
+        so_halt();
+        return;
+    }
+
+    for (i = 0; i < MAX_PROC; i++) {
+        tabela[i].estado = LIVRE;
+        tabela[i].pid = 0;
+        tabela[i].motivo = 0;
+        tabela[i].arg = 0;
+        tabela[i].pt = 0;
+    }
+
+    proximo_pid = 1;
+    atual = -1;
+    nf = 0;
+    quantum_restante = QUANTUM;
+    n_preempcoes = 0;
+    n_mortos_excecao = 0;
+    ocioso_total = 0;
+    ocioso_ativo = 0;
+    ocioso_desde = 0;
+
+    inicia_memoria();
+
+    pid_init = so_cria(PROG_INIT, 0);
+    if (pid_init < 0) {
+        so_imprime("[SO] erro: nao foi possivel criar o processo init\n");
+        so_halt();
+        return;
+    }
+
+    so_escalona();
+    if (atual < 0) {
+        so_halt();
+        return;
+    }
+
+    restaura_quadro(quadro_boot);
 }
 
