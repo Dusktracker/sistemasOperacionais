@@ -276,7 +276,6 @@ void envelhece(void){
 
 }
 
-
 /*
 prepara a memoria virtual de um processo, reserva espaço pra:
 - tabela de paginas (1 quadro)
@@ -378,7 +377,67 @@ int cria_espaco(int i, int prog){
 
 }
 
+/*
+Trata a excecao 5, que ocorre quando um processo tenta acessar uma pagina de codigo que nao esta presente na memoria.
+Como cria_espaco() deixa as páginas de código ausentes, essa funcao carrega a pagina do disco para um quadro fisico e atualiza a tabela de paginas do processo.
+*/
 int trata_falta_codigo(int *quadro){
+    int prog;
+    int pag;
+    int q;
+    int *pt;
+
+    /*
+    O quadro salvo pela excecao tem o IP na posicao 7. A funcao so trata
+    faltas de busca de codigo em carga por demanda; outras faltas devem
+    ser tratadas como erro pelo chamador.
+    */
+    if (quadro == 0 || CARGA_DEMANDA == 0 ||
+        atual < 0 || atual >= MAX_PROC ||
+        tabela[atual].estado == LIVRE) {
+        return -1;
+    }
+
+    prog = tabela[atual].prog;
+    if (prog < 0 || prog >= n_progs || tabela[atual].pt == 0) {
+        return -1;
+    }
+
+    pag = (quadro[7] >> 9) & 127;
+    if (pag >= prog_np[prog] || pag >= prog_pd[prog]) {
+        return -1;
+    }
+
+    pt = (int *) tabela[atual].pt;
+    if (pt[pag] != 0) {
+        return -1;
+    }
+
+    /*
+    Estado 3 identifica codigo que pode ser removido por FIFO/LRU.
+    aloca_quadro tambem invalida a entrada da vitima, se necessario.
+    */
+    q = aloca_quadro(atual, 3, pag);
+    if (q < 0) {
+        return -1;
+    }
+
+    le_pagina(prog, pag, q);
+    pt[pag] = 0x4000 | q;
+
+    /*
+    Se a pagina comeca com o imediato de uma instrucao iniciada na pagina
+    anterior, o IP salvo aponta para esse imediato. Volta ao opcode para
+    que a CPU reexecute a instrucao agora que a pagina esta presente.
+    */
+    if (pag > 0 && pag < 16 &&
+        (prog_sd[prog] & (1 << pag)) != 0) {
+        quadro[7] = quadro[7] - 2;
+    }
+
+    n_faltas++;
+    est[tabela[atual].pid - 1].faltas++;
+    return 0;
 
 }
 
