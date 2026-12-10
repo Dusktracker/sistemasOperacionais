@@ -1093,10 +1093,48 @@ void so_excecao(int *quadro, int num){
 }
 
 /*
-essa funcao tem que ser adaptada com as novas exigencias do t3
+interrupcao do relogio: trata pendencias e aplica a preempcao por quantum
+Adaptado do T2: agora faz o envelhecimento dos quadros de memoria, se a politica for LRU
 */
 void so_tick(int *quadro){
+    int antigo;
+    inits[10] = inits[10] + 1;
 
+    if (POLITICA == 2 && ENVELHECE_A_CADA > 0) {
+        cont_env = cont_env + 1;
+        if (cont_env >= ENVELHECE_A_CADA) {
+            cont_env = 0;
+            envelhece();
+        }
+    }
+
+    so_pendencias();
+    if (atual < 0) {
+        so_escalona();
+        if (atual >= 0) {
+            restaura_quadro(quadro);
+        }
+        return;
+    }
+    quantum_restante = quantum_restante - 1;
+    if (quantum_restante > 0) {
+        return;
+    }
+    atualiza_prio(atual);
+    if (nf == 0) {
+        quantum_restante = QUANTUM;      /* ninguem esperando: continua */
+        return;
+    }
+    antigo = atual;
+    salva_quadro(quadro);
+    muda_estado(atual, PRONTO);
+    fila_entra(atual);
+    so_escalona();
+    restaura_quadro(quadro);
+    if (atual != antigo) {
+        n_preempcoes = n_preempcoes + 1;
+        est[tabela[antigo].pid - 1].preempcoes = est[tabela[antigo].pid - 1].preempcoes + 1;
+    }
 }
 
 /*
