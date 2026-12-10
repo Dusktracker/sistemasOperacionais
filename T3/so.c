@@ -272,8 +272,44 @@ void le_pagina(int prog, int p, int q){
     // no final, endereco fisico de destino
 }
 
+/*
+Faz cada com que cada pagina do pool de quadros envelheça, ou seja, diminui o valor do contador de cada quadro que pode ser substituido.
+faz isso pra que o algoritmo LRU funcione, pois ele escolhe a vitima com o menor contador.
+*/
 void envelhece(void){
+    int q;
+    int dono;
+    int pag;
+    int entrada;
+    int acessada;
+    int *pt;
 
+    /*
+    Atualiza apenas paginas de codigo que podem ser substituidas.
+    O bit 0x2000 da entrada indica que a CPU acessou a pagina desde
+    a ultima amostragem.
+    */
+    for (q = pool_ini; q < pool_fim; q++) {
+        if (qf_estado[q] == 3) {
+            dono = qf_dono[q];
+            pag = qf_pag[q];
+
+            if (dono >= 0 && dono < MAX_PROC &&
+                pag >= 0 && pag < 128 &&
+                tabela[dono].estado != LIVRE &&
+                tabela[dono].pt != 0) {
+                pt = (int *) tabela[dono].pt;
+                entrada = pt[pag];
+                acessada = entrada & 0x2000;
+
+                qf_cont[q] = qf_cont[q] >> 1;
+                if (acessada != 0) {
+                    qf_cont[q] = qf_cont[q] | 128;
+                    pt[pag] = entrada - 0x2000;
+                }
+            }
+        }
+    }
 }
 
 /*
