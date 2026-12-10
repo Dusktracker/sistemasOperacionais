@@ -1,4 +1,4 @@
-MANCHA    ?= ..
+MANCHA    ?= ../mancha-master-288f6bad318e970e154af9aa751a43cabe95e96f
 MCC       = $(MANCHA)/compilador_c/bin/mcc
 MONTADOR  = $(MANCHA)/simulador_completo/bin/montador
 SIMULADOR = $(MANCHA)/simulador_completo/bin/simulador

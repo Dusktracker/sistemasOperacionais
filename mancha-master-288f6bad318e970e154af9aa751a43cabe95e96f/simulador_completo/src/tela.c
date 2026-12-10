@@ -1,6 +1,9 @@
 // tela.c -- desenho da tela do simulador do Mancha completo, no mesmo
 // estilo do simulador do Mancha Mínimo (curses, layout com cursor de
 // linha "y" avançando seção a seção -- ver mancha_minimo/src/tela.c).
+//
+// O console ocupa TODA a altura que sobrar depois das outras seções, e
+// pode ser rolado com PgUp/PgDn/Home/End.
 
 #include "tela.h"
 #include "instrucao.h"
@@ -16,9 +19,26 @@
 #define COR_MENSAGEM 4
 #define COR_SUPERV   5
 
-#define CONSOLE_LINHAS 6
-#define MEM_LINHAS     6
+#define MEM_LINHAS             6
 #define MEM_PALAVRAS_POR_LINHA 8
+
+// Linhas que NÃO são do console (ver tela_desenha, na ordem):
+//  1 título
+//  1 cabeçalho do console
+//  1 status, 2 registradores de usuário, 2 de supervisor, 1 flags,
+//  1 relógio/disco, 1 próxima instrução      -> 8
+//  1 título da memória + MEM_LINHAS
+//  1 mensagem
+//  3 rodapé (separador, comando, ajuda)
+#define LINHAS_FIXAS (1 + 1 + 8 + 1 + MEM_LINHAS + 1 + 3)
+#define CONSOLE_MINIMO 3
+
+// Estado da rolagem do console: quantas linhas (já quebradas) estamos
+// acima do final da saída. 0 = colado no final (comportamento normal).
+static int g_rolagem = 0;
+// Altura do console na última vez em que foi desenhado (usada para
+// saber o tamanho de uma "página" ao rolar).
+static int g_console_linhas = CONSOLE_MINIMO;
 
 void tela_inicializa(void)
 {
@@ -41,34 +61,85 @@ void tela_inicializa(void)
 }
 
 void tela_finaliza(void) { endwin(); }
-int tela_le_tecla(void) { return getch(); }
+
+// As teclas de rolagem são consumidas aqui: quem chama (main.c) recebe
+// ERR, como se nenhuma tecla tivesse sido digitada.
+int tela_le_tecla(void)
+{
+  int ch = getch();
+  int pagina = g_console_linhas > 1 ? g_console_linhas - 1 : 1;
+
+  switch (ch) {
+    case KEY_PPAGE: g_rolagem += pagina; return ERR;   // PgUp: sobe
+    case KEY_NPAGE: g_rolagem -= pagina; return ERR;   // PgDn: desce
+    case KEY_HOME:  g_rolagem = 1 << 30; return ERR;   // vai pro começo
+    case KEY_END:   g_rolagem = 0;       return ERR;   // volta pro final
+    default:        return ch;
+  }
+}
 
 // ---------------------------------------------------------------- console
 
+// Pega a próxima linha "visual" do texto a partir de i: termina em '\n'
+// ou quando atinge 'largura' caracteres (quebra automática).
+// Devolve o índice de onde começa a linha seguinte.
+static int proxima_linha(const char *s, int tam, int i, int largura,
+                         int *ini, int *fim)
+{
+  *ini = i;
+  int j = i;
+  while (j < tam && s[j] != '\n' && j - i < largura) j++;
+  *fim = j;
+  if (j < tam && s[j] == '\n') j++;      // consome o '\n'
+  return j;
+}
+
 static int desenha_console(int y0, int col0, int largura, int n_linhas, disp_t *disp)
 {
-  mvhline(y0, col0, ACS_HLINE, largura);
-  mvprintw(y0, col0 + 2, " console (saida) ");
+  if (largura < 1) largura = 1;
 
   int tam;
   const char *saida = console_saida(disp, &tam);
 
-  int l = y0 + n_linhas;
-  int linha_fim = tam;
-
-  while (l >= y0 + 1 && linha_fim > 0) {
-    int linha_ini = linha_fim;
-    int c = 0;
-    while (linha_ini > 0 && saida[linha_ini - 1] != '\n' && c < largura) { linha_ini--; c++; }
-    move(l, col0);
-    clrtoeol();
-    for (int j = linha_ini; j < linha_fim; j++)
-      if (saida[j] != '\n') addch((unsigned char)saida[j]);
-    if (linha_ini > 0 && saida[linha_ini - 1] == '\n') linha_ini--;
-    linha_fim = linha_ini;
-    l--;
+  // 1ª passada: quantas linhas visuais existem no total?
+  int total = 0;
+  for (int i = 0, ini, fim; i < tam; ) {
+    i = proxima_linha(saida, tam, i, largura, &ini, &fim);
+    total++;
   }
-  while (l >= y0 + 1) { move(l, col0); clrtoeol(); l--; }
+
+  // limita a rolagem ao que existe
+  int max_rolagem = total > n_linhas ? total - n_linhas : 0;
+  if (g_rolagem > max_rolagem) g_rolagem = max_rolagem;
+  if (g_rolagem < 0) g_rolagem = 0;
+
+  // índice (em linhas visuais) da primeira linha que aparece na tela
+  int primeira = total - n_linhas - g_rolagem;
+
+  // cabeçalho
+  mvhline(y0, col0, ACS_HLINE, largura);
+  if (g_rolagem > 0)
+    mvprintw(y0, col0 + 2, " console (saida) -- ROLADO: %d linhas acima do fim (End volta) ",
+             g_rolagem);
+  else
+    mvprintw(y0, col0 + 2, " console (saida) -- PgUp/PgDn rolam ");
+
+  // limpa a área
+  for (int k = 0; k < n_linhas; k++) { move(y0 + 1 + k, col0); clrtoeol(); }
+
+  // 2ª passada: desenha só as linhas visíveis
+  int idx = 0;
+  for (int i = 0, ini, fim; i < tam; idx++) {
+    i = proxima_linha(saida, tam, i, largura, &ini, &fim);
+    if (idx < primeira) continue;
+    if (idx >= primeira + n_linhas) break;
+    move(y0 + 1 + (idx - primeira), col0);
+    for (int j = ini; j < fim; j++) {
+      unsigned char c = (unsigned char)saida[j];
+      if (c == '\t') c = ' ';
+      if (c >= 32) addch(c);              // ignora caracteres de controle
+    }
+  }
 
   return y0 + n_linhas + 1;
 }
@@ -99,7 +170,7 @@ static int desenha_memoria(int y0, int col0, cpu_t *cpu, mem_t *mem)
       if (eh_ip) attroff(COLOR_PAIR(COR_MEM_IP) | A_BOLD);
     }
   }
-  return y0 + 1 + MEM_LINHAS + 1;
+  return y0 + 1 + MEM_LINHAS;
 }
 
 // --------------------------------------------------------------- geral
@@ -113,16 +184,20 @@ void tela_desenha(cpu_t *cpu, mem_t *mem, disp_t *disp,
   int altura, largura;
   getmaxyx(stdscr, altura, largura);
 
+  // o console usa tudo o que sobra depois das outras seções
+  int n_console = altura - LINHAS_FIXAS;
+  if (n_console < CONSOLE_MINIMO) n_console = CONSOLE_MINIMO;
+  g_console_linhas = n_console;
+
   int y = 0;
 
   attron(COLOR_PAIR(COR_TITULO) | A_BOLD);
   mvhline(y, 0, ' ', largura);
   mvprintw(y, 1, "Simulador Mancha completo  --  %s", arquivo);
   attroff(COLOR_PAIR(COR_TITULO) | A_BOLD);
-  y += 2;
-
-  y = desenha_console(y, 1, largura - 2, CONSOLE_LINHAS, disp);
   y++;
+
+  y = desenha_console(y, 1, largura - 2, n_console, disp);
 
   bool supervisor = cpu_modo_supervisor(cpu);
   bool paginacao = cpu_paginacao_ativa(cpu);
@@ -135,7 +210,7 @@ void tela_desenha(cpu_t *cpu, mem_t *mem, disp_t *disp,
             paginacao ? "paginacao" : "segmentacao",
             velocidade, cpu_num_instrucoes(cpu), cpu_ultimo_evento(cpu));
   attroff(COLOR_PAIR(COR_STATUS));
-  y += 2;
+  y++;
 
   // registradores de usuário
   mvprintw(y, 1, "r0=%04X   r1=%04X   r2=%04X   r3=%04X   r4=%04X",
@@ -143,7 +218,7 @@ void tela_desenha(cpu_t *cpu, mem_t *mem, disp_t *disp,
   y++;
   mvprintw(y, 1, "bp=%04X   sp=%04X   ip=%04X",
             cpu_r(cpu,5), cpu_r(cpu,6), cpu_r(cpu,7));
-  y += 2;
+  y++;
 
   // registradores de supervisor
   attron(COLOR_PAIR(COR_SUPERV));
@@ -157,7 +232,7 @@ void tela_desenha(cpu_t *cpu, mem_t *mem, disp_t *disp,
     mvprintw(y, 1, "cs=%04X   cl=%04X   ds=%04X   dl=%04X",
               cpu_s(cpu,4), cpu_s(cpu,5), cpu_s(cpu,6), cpu_s(cpu,7));
   attroff(COLOR_PAIR(COR_SUPERV));
-  y += 2;
+  y++;
 
   // flags
   mvprintw(y, 1, "flags: S=%d P=%d I=%d D=%d   N=%d O=%d Z=%d C=%d%s",
@@ -174,27 +249,27 @@ void tela_desenha(cpu_t *cpu, mem_t *mem, disp_t *disp,
             disp_relogio_contador(disp), disp_relogio_limite(disp),
             ocupado ? "ocupado" : "livre", erro_disco ? " (erro)" : "",
             disp_mascara_interrupcoes(disp));
-  y += 2;
+  y++;
 
   // próxima instrução
   char desmontado[64];
   cpu_desmonta_proxima(cpu, desmontado, sizeof(desmontado));
   mvprintw(y, 1, "proxima instrucao em %04X: %s", cpu_r(cpu,7), desmontado);
-  y += 2;
+  y++;
 
   y = desenha_memoria(y, 1, cpu, mem);
-  y++;
 
   attron(COLOR_PAIR(COR_MENSAGEM));
   mvhline(y, 1, ' ', largura - 2);
   if (mensagem != NULL && mensagem[0] != '\0') mvprintw(y, 1, "%s", mensagem);
   attroff(COLOR_PAIR(COR_MENSAGEM));
 
+  // rodapé: sempre nas 3 últimas linhas do terminal
   int lin_cmd = altura - 2;
   mvhline(lin_cmd - 1, 0, ACS_HLINE, largura);
   mvprintw(lin_cmd, 1, "comando> %s", linha_comando);
   mvprintw(altura - 1, 1,
-    "E<texto> entra  Z limpa  D<n> velocidade  1 passo  C continua  P para  R reinicia  F fim");
+    "E<texto> entra  Z limpa  D<n> velocidade  1 passo  C continua  P para  R reinicia  F fim  PgUp/PgDn rola");
 
   refresh();
 }
