@@ -1108,13 +1108,45 @@ int so_mata(int *quadro, int pid){
 /*
 essa funcao tem que ser adaptada com as novas exigencias do t3
 */
-int so_syscall(int *quadro, int num, int a1, int a2){
-
+int so_syscall(int *quadro, int num, int a1, int a2)
+{
+    int i;
+    int c;
+    inits[7] = inits[7] + 1;
+    if (num == SO_LE) {
+        c = le_console();
+        if (c >= 0) {
+            return c;
+        }
+        return bloqueia(quadro, ESPERA_LE, 0);
+    }
+    if (num == SO_ESCREVE) {
+        if (saida_pronta()) {
+            escreve_caractere(a1);
+            return 0;
+        }
+        return bloqueia(quadro, ESPERA_ESCREVE, a1);
+    }
+    if (num == SO_CRIA_PROC) {
+        return so_cria(a1, a2);
+    }
+    if (num == SO_MATA_PROC) {
+        return so_mata(quadro, a1);
+    }
+    if (num == SO_ESPERA_PROC) {
+        i = busca_pid(a1);
+        if (i < 0 || i == atual) {
+            return -1;
+        }
+        return bloqueia(quadro, ESPERA_PROC, a1);
+    }
+    return -1;
 }
+
 
 /*
 Trata as excecoes do sistema operacional, que podem ser:
-1 - violacao de pagina
+1 - violacao de acesso
 5 - falta de pagina
 */
 void so_excecao(int *quadro, int num){
