@@ -379,9 +379,9 @@ int cria_espaco(int i, int prog){
     int *pt;
 
     /*
-    Cada programa usa no maximo 128 paginas virtuais de codigo/dados.
-    As paginas da pilha ficam logo depois das paginas ocupadas pelo
-    programa, conforme o SP montado em monta_processo().
+    A area de dados possui 128 paginas virtuais. As ultimas NPILHA
+    paginas ficam reservadas para a pilha, em uma posicao fixa, independentemente
+    do tamanho do programa.
     */
     if (i < 0 || i >= MAX_PROC || prog < 0 || prog >= n_progs) {
         return -1;
@@ -449,10 +449,11 @@ int cria_espaco(int i, int prog){
     }
 
     /*
-    A pilha ocupa NPILHA paginas depois do programa. Ela comeca zerada e
-    gravavel; o ponteiro inicial e definido em monta_processo().
+    A pilha ocupa sempre as ultimas NPILHA paginas de dados.
+    Ela comeca zerada e gravavel, o ponteiro inicial eh definido em 
+    monta_processo()
     */
-    for (p = prog_np[prog]; p < prog_np[prog] + NPILHA; p++) {
+    for (p = 128 - NPILHA; p < 128; p++) {
         q = aloca_quadro(i, 2, 128 + p);
         if (q < 0) {
             libera_espaco(i);
@@ -857,7 +858,7 @@ void monta_processo(int i, int prog, int arg){ // i indice do proc, prog indice 
         quadros[base + k] = 0; // inicialmente todas as posicoes recebem valor 0
     }
     quadros[base + 0] = arg; // posicao 0 recebe o argumento 
-    quadros[base + 6] = (prog_np[prog] + NPILHA) * 512; // stack pointer; qtd paginas prog + qtd pagina reserv pilha -> converte em endereco
+    quadros[base + 6] = 128 * 512; // limite superior da area de dados, logo acima da pilha fixa
     quadros[base + 7] = 0; // instruction pointer; endereco inicial de execucao
     quadros[base + 8] = 0x4000; // registrador de estado
     quadros[base + 12] = tabela[i].pt; // registrador s4; endereco de tabelas de paginas do proc
