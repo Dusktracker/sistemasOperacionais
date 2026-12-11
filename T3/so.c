@@ -383,9 +383,10 @@ int cria_espaco(int i, int prog){
     As paginas da pilha ficam logo depois das paginas ocupadas pelo
     programa, conforme o SP montado em monta_processo().
     */
-    if (i < 0 || i >= MAX_PROC || prog < 0 || prog >= n_progs) {
+    if (i < 0 || i >= MAX_PROC || prog < 0 || prog >= n_progs) { //Valida se os indices do processo e do programa sao validos
         return -1;
     }
+    // valida se o programa tem quantidade de paginas e dados validos e se a soma das paginas do programa com a pilha nao ultrapassa 128
     if (prog_np[prog] < 1 || prog_pd[prog] < 0 ||
         prog_pd[prog] > prog_np[prog] ||
         prog_np[prog] + NPILHA > 128) {
@@ -399,21 +400,25 @@ int cria_espaco(int i, int prog){
     Registra o endereco imediatamente para que libera_espaco() possa
     desfazer qualquer alocacao parcial se uma etapa posterior falhar.
     */
-    q = aloca_quadro(i, 2, -1);
-    if (q < 0) {
+    q = aloca_quadro(i, 2, -1); //aloca um quadro para a tabela de paginas do processo
+    if (q < 0) { // verifica se a alocação funcionou
         return -1;
     }
-    tabela[i].pt = q * 512;
-    pt = (int *) tabela[i].pt;
-    zera_quadro(q);
+    tabela[i].pt = q * 512; // registra o endereço fisico da tabela de paginas do processo
+    pt = (int *) tabela[i].pt; // converte o endereço para ponteiro de int para acessar a tabela de paginas
+    zera_quadro(q); // zera o quadro da tabela de paginas do processo
 
     /*
     Na tabela, 0..127 sao paginas de codigo e 128..255 sao paginas
     de dados. As paginas de dados anteriores a prog_pd nao possuem
     dados inicializados: compartilham o quadro de zeros como somente leitura.
     */
-    for (p = 0; p < prog_pd[prog]; p++) {
-        pt[128 + p] = 0x4000 | (quadro_zero / 512);
+    for (p = 0; p < prog_pd[prog]; p++) { // percorre as paginas de dados que nao possuem dados inicializados
+        pt[128 + p] = // Vai registrar na tabela de paginas do processo o mapeamento da pagina virtual para o quadro fisico
+        0x4000 | // 0x4000 indica que a pagina eh somente leitura
+        (quadro_zero / 512); // quadro_zero é o quadro compartilhado de zeros, dividido por 512 para obter o numero do quadro fisico;
+                             // isso por que estamos apenas registrando o mapeamento da pagina virtual para o quadro fisico na tabela
+                             // e não foi alocado nenhum quadro fisico para essas paginas de dados que nao possuem dados inicializados
     }
 
     /*
@@ -438,22 +443,22 @@ int cria_espaco(int i, int prog){
     privados e gravaveis. 0x8000 significa escrita permitida, ainda nao
     marcada como modificada.
     */
-    for (p = prog_pd[prog]; p < prog_np[prog]; p++) {
-        q = aloca_quadro(i, 2, 128 + p);
-        if (q < 0) {
+    for (p = prog_pd[prog]; p < prog_np[prog]; p++) { // percorre as paginas de dados que possuem dados inicializados
+        q = aloca_quadro(i, 2, 128 + p); // aloca um quadro fisico para a pagina virtual de dados do processo
+        if (q < 0) { //se der erro na alocação do quadro, libera o espaço alocado até agora e retorna -1
             libera_espaco(i);
             return -1;
         }
-        le_pagina(prog, p, q);
-        pt[128 + p] = 0x8000 | q;
+        le_pagina(prog, p, q); // carrega a pagina do disco para o quadro fisico alocado
+        pt[128 + p] = 0x8000 | q; // registra na tabela de paginas do processo, com permissão de escrita (0x8000) e o numero do quadro fisico alocado
     }
 
     /*
     A pilha ocupa NPILHA paginas depois do programa. Ela comeca zerada e
     gravavel; o ponteiro inicial e definido em monta_processo().
     */
-    for (p = prog_np[prog]; p < prog_np[prog] + NPILHA; p++) {
-        q = aloca_quadro(i, 2, 128 + p);
+    for (p = prog_np[prog]; p < prog_np[prog] + NPILHA; p++) { // percorre as paginas de pilha do processo
+        q = aloca_quadro(i, 2, 128 + p); // aloca um quadro fisico para a pagina virtual de pilha do processo
         if (q < 0) {
             libera_espaco(i);
             return -1;
