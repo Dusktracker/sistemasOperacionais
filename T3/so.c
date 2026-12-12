@@ -366,22 +366,22 @@ void envelhece(void){
 }
 
 /*
-prepara a memoria virtual de um processo, reserva espaço pra:
+prepara a memoria virtual de um processo e reserva espaco para:
 - tabela de paginas (1 quadro)
-- os dados do programa
-- a pilha do processo (NPILHA quadros)
-validando se tudo é possivel.
-recebe a posicao do processo na tabela e o numero da pagina virtual de codigo que esta faltando
+- paginas de dados inicializados do programa
+(as paginas de codigo sao carregadas por demanda; a pilha e alocada em monta_processo())
+recebe a posicao do processo na tabela (i) e o indice do programa (prog).
+devolve 0 em caso de sucesso e -1 se algo falhar (nesse caso libera o que ja alocou)
 */
 int cria_espaco(int i, int prog){
     int q;
     int p;
     int *pt;
-
+    
     /*
-    A area de dados possui 128 paginas virtuais. As ultimas NPILHA
-    paginas ficam reservadas para a pilha, em uma posicao fixa, independentemente
-    do tamanho do programa.
+    Cada programa usa no maximo 128 paginas virtuais. As ultimas NPILHA
+    paginas de dados sao reservadas para a pilha (PAG_PILHA), entao o
+    programa nao pode ocupar mais que 128 - NPILHA paginas.
     */
     if (i < 0 || i >= MAX_PROC || prog < 0 || prog >= n_progs) {
         return -1;
@@ -447,24 +447,7 @@ int cria_espaco(int i, int prog){
         le_pagina(prog, p, q);
         pt[128 + p] = 0x8000 | q;
     }
-
-    /*
-    A pilha ocupa sempre as ultimas NPILHA paginas de dados.
-    Ela comeca zerada e gravavel, o ponteiro inicial eh definido em 
-    monta_processo()
-    */
-    for (p = 128 - NPILHA; p < 128; p++) {
-        q = aloca_quadro(i, 2, 128 + p);
-        if (q < 0) {
-            libera_espaco(i);
-            return -1;
-        }
-        zera_quadro(q);
-        pt[128 + p] = 0x8000 | q;
-    }
-
     return 0;
-
 }
 
 /*
@@ -851,14 +834,24 @@ void instala_ocioso(int *quadro){ //ponteiro quadro
 }
 
 void monta_processo(int i, int prog, int arg){ // i indice do proc, prog indice do prog, arg argumento que sera entregue ao proc
-    int base;
-    int k;
+    int base, k, p ,q;
+    int *pt;
+
+        /* PILHA: NPILHA quadros de dados nas ultimas paginas virtuais de dados */
+    pt = (int *) tabela[i].pt;
+    for (p = PAG_PILHA; p < 128; p++) {
+        q = aloca_quadro(i, 2, 128 + p);   /* estado 2: fixo, nunca e vitima */
+        if (q < 0) return -1;
+        zera_quadro(q);
+        pt[128 + p] = 0x8000 | q;          /* gravavel */
+    }
+    
     base = i * 16; // cada processo tem um contexto com 16 posicoes dentro do quadro[]
     for (k = 0; k < 16; k++) {
         quadros[base + k] = 0; // inicialmente todas as posicoes recebem valor 0
     }
     quadros[base + 0] = arg; // posicao 0 recebe o argumento 
-    quadros[base + 6] = 128 * 512; // limite superior da area de dados, logo acima da pilha fixa
+    quadros[base + 6] = TOPO_PILHA; // limite superior da area de dados, logo acima da pilha fixa
     quadros[base + 7] = 0; // instruction pointer; endereco inicial de execucao
     quadros[base + 8] = 0x4000; // registrador de estado
     quadros[base + 12] = tabela[i].pt; // registrador s4; endereco de tabelas de paginas do proc
@@ -899,11 +892,11 @@ int so_cria(int prog, int arg){
     for (i = 0; i < MAX_PROC; i++){ 
         if (tabela[i].estado == LIVRE){ // percorre o loop e procura uma posicao com estado livre
             tabela[i].prog = prog;  // registra qual programa vai ser criado
-            if (cria_espaco(i, prog) < 0){  // prepara a memoria do espaco. se falhar, incrementa contador e retorna erro (chama libera_espaco)
+            if (cria_espaco(i, prog) < 0 || monta_processo(i, prog, arg) < 0){
+                libera_espaco(i);   // desfaz o que ja foi alocado (tabela, dados, pilha)
                 n_falha_cria++;
                 return -1;
             }
-            monta_processo(i, prog, arg); // monta o contexto e os 16 valores iniciais do processo
             tabela[i].pid = proximo_pid; //recebe o proximo pid disponivel
             tabela[i].motivo = 0;
             tabela[i].arg = 0;
