@@ -833,7 +833,7 @@ void instala_ocioso(int *quadro){ //ponteiro quadro
     quadro[12] = tab_kernel; // registrador s4; endereço da tabela de paginas do kernel
 }
 
-void monta_processo(int i, int prog, int arg){ // i indice do proc, prog indice do prog, arg argumento que sera entregue ao proc
+int monta_processo(int i, int prog, int arg){ // i indice do proc, prog indice do prog, arg argumento que sera entregue ao proc
     int base, k, p ,q;
     int *pt;
 
@@ -851,10 +851,11 @@ void monta_processo(int i, int prog, int arg){ // i indice do proc, prog indice 
         quadros[base + k] = 0; // inicialmente todas as posicoes recebem valor 0
     }
     quadros[base + 0] = arg; // posicao 0 recebe o argumento 
-    quadros[base + 6] = TOPO_PILHA; // limite superior da area de dados, logo acima da pilha fixa
+    quadros[base + 6] = TOPO_PILHA; // SP = endereco virtual do topo da pilha (TOPO_PILHA, em so.h)
     quadros[base + 7] = 0; // instruction pointer; endereco inicial de execucao
     quadros[base + 8] = 0x4000; // registrador de estado
     quadros[base + 12] = tabela[i].pt; // registrador s4; endereco de tabelas de paginas do proc
+    return 0;
 }
 
 /*
