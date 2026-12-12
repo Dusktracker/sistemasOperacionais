@@ -29,8 +29,8 @@
 
 #define NPILHA 2 //paginas por pilha de processo(512 bytes cada)
 #define PAG_PILHA   (128 - NPILHA)  /* 1a pagina virtual de dados da pilha (126) */
-#define TOPO_PILHA  0               /* topo = 128*512 = 65536, que e 0 em 16 bits;
-                                       o 1o push grava em 0xFFFE (pagina 127) */
+#define TOPO_PILHA  0xFFFE             /* endereco virtual do topo: ultima palavra da pagina 127
+                                       (pilha cresce para baixo) */
 #ifndef CARGA_DEMANDA
 #define CARGA_DEMANDA 1 //0 = parte 1(carrega tudo na criacao); 1 = parte 2 (código por demanda)
 #endif
