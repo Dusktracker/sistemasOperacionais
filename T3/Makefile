@@ -25,7 +25,10 @@ so.mob: $(BIOS) ponte.asm so.asm fim.asm
 run: all
 	$(SIMULADOR) so.mob -D disco.img
 
+report:
+	python3 report.py
+
 clean:
 	rm -f *.asm.tmp so.asm libso.asm $(addsuffix .asm,$(PROGS)) *.mob disco.img mkdisco
 
-.PHONY: all run clean
+.PHONY: all run report clean
